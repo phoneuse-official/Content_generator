@@ -1,0 +1,10 @@
+schema_version: 1
+id: bold-story-6
+kind: format
+name: Bold Story — 6 Slides
+status: approved
+prompt_file: prompt.md
+config_file: format.yaml
+references: []
+metadata:
+  starter_pack: true

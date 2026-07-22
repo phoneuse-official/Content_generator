@@ -1,0 +1,12 @@
+schema_version: 1
+id: dapital-flex
+name: Dapital Rich Camera Roll
+brand_pack: dapital
+style_pack: rich-camera-roll
+format_pack: bold-story-6
+persona_pack: null
+promotion_mode: pinned_comment_only
+metadata:
+  starter_profile: true
+  account_persona: optional_external_input
+  default_visual_mode: anonymous-lifestyle-flex

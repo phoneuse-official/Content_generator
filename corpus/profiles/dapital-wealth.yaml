@@ -1,0 +1,10 @@
+schema_version: 1
+id: dapital-wealth
+name: Dapital Wealth Cinema
+brand_pack: dapital
+style_pack: wealth-cinema
+format_pack: bold-story-6
+persona_pack: null
+promotion_mode: pinned_comment_only
+metadata:
+  starter_profile: true

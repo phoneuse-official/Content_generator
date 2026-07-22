@@ -1,0 +1,10 @@
+schema_version: 1
+id: wealth-cinema
+kind: style
+name: Wealth Cinema
+status: approved
+prompt_file: prompt.md
+references: []
+metadata:
+  starter_pack: true
+  reference: "Kled-inspired visual grammar, independently implemented"

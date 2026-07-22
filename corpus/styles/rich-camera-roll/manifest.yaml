@@ -1,0 +1,11 @@
+schema_version: 1
+id: rich-camera-roll
+kind: style
+name: Rich Camera Roll
+status: approved
+prompt_file: prompt.md
+references: []
+metadata:
+  starter_pack: true
+  persona_required: false
+  visual_mode: anonymous-lifestyle-flex

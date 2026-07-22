@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PhoneFarm Content Factory</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header>
+    <div><span class="eyebrow">PHONEFARM</span><h1>Content Factory</h1></div>
+    <div id="provider" class="badge">connecting…</div>
+  </header>
+  <main>
+    <section class="panel run-panel">
+      <div class="section-title"><div><span class="eyebrow">NEW RUN</span><h2>Turn a source into swipeable stories.</h2></div></div>
+      <form id="run-form">
+        <label>Generation profile<select id="profile" required></select></label>
+        <label class="wide">Source notes<textarea id="notes" rows="5" placeholder="Paste the source, brief, or story angle. Uploaded images and videos can provide visual context."></textarea></label>
+        <label class="wide dropzone">Source files<input id="files" type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/quicktime" multiple><small>PNG, JPEG, WebP, MP4, or MOV · local import only</small></label>
+        <label>Asset role<select id="role"><option value="factual_source">Factual source</option><option value="visual_reference" selected>Visual reference</option><option value="style_reference">Style reference</option><option value="persona_reference">Persona reference</option></select></label>
+        <label>Rights<select id="rights"><option value="unknown">Unknown</option><option value="owned">Owned</option><option value="licensed">Licensed</option><option value="consented">Consented</option><option value="reference_only">Reference only</option></select></label>
+        <label>Decks<input id="deck-count" type="number" min="1" max="10" value="1"></label>
+        <button class="primary" type="submit">Generate run</button>
+      </form>
+      <p id="run-message" class="message"></p>
+    </section>
+
+    <section class="workspace">
+      <aside class="panel jobs-panel">
+        <div class="section-title"><div><span class="eyebrow">QUEUE</span><h2>Runs</h2></div><button id="refresh" class="ghost">Refresh</button></div>
+        <div id="jobs" class="jobs"></div>
+      </aside>
+      <section class="panel review-panel">
+        <div id="empty" class="empty"><p>Select a run to inspect its current revision.</p></div>
+        <div id="detail" hidden></div>
+      </section>
+    </section>
+
+    <section class="panel corpus-panel">
+      <div class="section-title"><div><span class="eyebrow">REUSABLE INPUTS</span><h2>Corpus packs</h2></div></div>
+      <div id="packs" class="packs"></div>
+      <details>
+        <summary>Create a pack</summary>
+        <form id="pack-form" class="pack-form">
+          <label>Kind<select id="pack-kind"><option value="style">Style</option><option value="persona">Persona</option><option value="brand">Brand</option><option value="format">Format</option></select></label>
+          <label>ID<input id="pack-id" pattern="[a-z0-9-]+" placeholder="lowercase-slug" required></label>
+          <label>Name<input id="pack-name" required></label>
+          <label class="wide">Prompt<textarea id="pack-prompt" rows="4" required></textarea></label>
+          <label class="wide">Persona identity JSON<textarea id="pack-identity" rows="3" placeholder='{"age_range":"25-30","hair":"dark brown"}'></textarea></label>
+          <label class="wide">Persona soul / voice<textarea id="pack-soul" rows="3"></textarea></label>
+          <button type="submit">Create draft</button>
+        </form>
+      </details>
+    </section>
+  </main>
+  <template id="slide-template">
+    <article class="slide-card" draggable="true">
+      <div class="slide-image-wrap"><img class="slide-image" alt="Rendered slide"></div>
+      <textarea class="slide-text"></textarea>
+      <div class="slide-meta"></div>
+      <div class="actions"><button data-action="save">Save text</button><button data-action="regenerate">New background</button><button data-action="approve" class="approve">Approve</button><button data-action="reject" class="reject">Reject</button></div>
+    </article>
+  </template>
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+slide_count: 6
+roles:
+  - hook
+  - context
+  - tension
+  - turn
+  - payoff
+  - close
+max_words_per_slide: 30
+canvas:
+  width: 1080
+  height: 1920
