@@ -1,334 +1,268 @@
 # Viral Product Lab Content Generator
 
-A local-first content factory for turning source material into reviewed, export-ready vertical photo slideshows.
+A CLI-first, skill-operated content factory for producing reviewed, export-ready 1080×1920 photo slideshows.
 
-The first workflow targets 1080×1920 TikTok photo posts. An operator provides a brief and optional images or short videos, selects a reusable generation profile, reviews the generated slides, and exports a ZIP that is ready for a publishing workflow.
+Codex, Claude Code, and humans all operate the same `content-generator` command. The repository skill teaches agents the workflow; the CLI is the stable automation contract; the Python pipeline owns the business rules. A loopback FastAPI server and browser interface remain available as optional adapters, but no generation task requires them.
 
-This repository generates content artifacts. It does not manage social accounts, post to TikTok, schedule content, or collect performance analytics.
+This repository creates content artifacts. It does not manage social accounts, post to TikTok, schedule content, or ingest analytics.
 
-## System overview
+## Quick start
+
+Requirements: Python 3.12, `uv`, and `ffmpeg`/`ffprobe` for video imports.
+
+```bash
+uv sync --extra dev
+
+# Confirm the corpus, font, tools, and provider are ready.
+uv run content-generator doctor
+
+# Discover the available generation modes.
+uv run content-generator profiles list
+
+# Generate one rich-lifestyle camera-roll deck with the real provider.
+OPENAI_API_KEY=... uv run content-generator generate \
+  --profile dapital-flex \
+  --brief "A first-person Amalfi weekend: Patek wrist, jet ski, linen, dinner." \
+  --seed amalfi-flex-01
+```
+
+Generation returns one JSON object containing the job, current revision, artifact paths, QA issues, and review state. Use the returned ID for every later operation:
+
+```bash
+uv run content-generator jobs show JOB_ID
+uv run content-generator review approve-all JOB_ID \
+  --note "Inspected every current composite and contact sheet."
+uv run content-generator export JOB_ID --output ./deliverables
+```
+
+`approve-all` is a convenience, not automatic judgment: the agent or human must inspect every slide first. Hard QA issues block approval and export.
+
+For a deterministic pipeline demo that does not call an image model:
+
+```bash
+uv run content-generator --provider mock generate \
+  --profile dapital-flex --brief "Pipeline smoke test"
+```
+
+Mock output is intentionally not publishable creative.
+
+## Agent skills
+
+The canonical project skill is [.agents/skills/content-generator/SKILL.md](.agents/skills/content-generator/SKILL.md). Codex discovers it from `.agents/skills`. Claude Code discovers a small compatibility skill in `.claude/skills/content-generator` that delegates to the canonical instructions, so both tools execute one versioned workflow instead of maintaining duplicated prompts.
+
+Invoke it explicitly when useful:
+
+```text
+Codex:      Use $content-generator to make two Dapital flex decks from this brief.
+Claude:     /content-generator make two Dapital flex decks from this brief.
+```
+
+The skill tells an agent to diagnose the environment, select a profile, import references with explicit rights, generate, visually inspect artifacts, revise, approve, and export. The exact command catalog lives in the skill’s `references/cli.md`.
+
+## Architecture
 
 ```mermaid
 flowchart LR
-    A[Operator brief and assets] --> B[Controlled import]
-    B --> C[Source analysis]
-    C --> D[Hook generation]
-    D --> E[Deck planning]
-    E --> F[Background generation]
-    F --> G[Text compositing]
-    G --> H[Automated QA]
-    H --> I[Human review]
-    I -->|edit or regenerate| J[Immutable revision]
-    J --> H
-    I -->|all slides approved| K[Post folders and ZIP]
-
-    L[Brand pack] --> E
-    M[Style pack] --> E
-    N[Format pack] --> E
-    O[Optional persona pack] --> E
+    U[Human request] --> S[Codex or Claude project skill]
+    S --> CLI[content-generator CLI]
+    H[Human shell] --> CLI
+    CLI --> R[Shared runtime wiring]
+    API[Optional FastAPI and browser adapter] --> R
+    R --> P[Pipeline]
+    P --> C[Versioned corpus]
+    P --> V[Provider adapter]
+    P --> Q[Deterministic QA and renderer]
+    P --> DB[(SQLite state)]
+    P --> FS[Revision artifacts]
+    FS --> X[Approved post ZIP]
 ```
 
-The application is a Python 3.12 service with a small browser UI:
+The important boundary is `Pipeline`, not the transport. CLI and HTTP calls construct the same runtime graph and invoke the same methods. This keeps behavior identical while allowing the agent-facing interface to evolve independently of the browser.
 
-- FastAPI exposes the local API and serves the operator interface.
-- Pydantic defines strict contracts between pipeline stages.
-- SQLite stores assets, jobs, immutable revisions, and review decisions.
-- Pillow normalizes images and renders deterministic text overlays.
-- `ffmpeg` samples frames from uploaded videos.
-- Provider adapters handle source analysis, hooks, deck planning, image generation, and visual review.
+### Control plane versus content plane
 
-The server binds to loopback only. Content and private corpus inputs are not exposed as a public service.
+The CLI is the control plane: arguments, JSON results, durable IDs, review decisions, and explicit failures. Image files, contact sheets, revision manifests, and export ZIPs form the content plane. Agents use JSON to locate artifacts and image-viewing tools to judge them; huge image payloads never need to travel through stdout.
 
-## Core concepts
+### Stable JSON behavior
 
-### Assets have explicit roles
+Every successful non-server command writes one JSON value to stdout. Expected operational failures write a JSON error to stderr and exit nonzero. Global flags go before the command:
 
-Every imported file has a role and a rights status. The pipeline does not treat every image as both evidence and inspiration.
+```bash
+uv run content-generator --provider mock --runtime /tmp/content-run --pretty doctor
+```
 
-Roles:
+There is no silent provider fallback. `openai` requires `OPENAI_API_KEY`; `mock` must be selected deliberately.
 
-- `factual_source`: material that may support claims in slide copy.
-- `visual_reference`: scene or subject context for one generation run.
-- `style_reference`: visual grammar used by a reusable style pack.
-- `persona_reference`: canonical identity material for a recurring account persona.
+## End-to-end workflow
 
-Rights statuses include `owned`, `licensed`, `consented`, `reference_only`, and `unknown`. Persona packs cannot be approved unless every reference has confirmed ownership, license, or consent.
+### 1. Inspect profiles and corpus
 
-### Corpus packs are reusable inputs
+```bash
+uv run content-generator profiles list
+uv run content-generator packs list
+uv run content-generator packs list --kind style
+```
 
-The `corpus/` directory contains portable, source-controlled generation inputs. Business-specific behavior lives in these files instead of hardcoded brand branches.
+A profile binds one approved brand pack, style pack, and format pack, plus an optional persona pack.
+
+- `dapital-flex` produces anonymous rich-camera-roll content: watches, boats, jet skis, cars, private aviation, hotels, clothes, dining, and coastal travel. It favors first-person framing and ordinary phone-camera defects over a synthetic influencer photoshoot.
+- `dapital-wealth` uses a more polished wealth-cinema visual language.
+
+### 2. Import optional source or reference media
+
+```bash
+uv run content-generator assets import ./reference.jpg \
+  --role visual_reference --rights reference_only
+```
+
+Every asset has an explicit role:
+
+- `factual_source`: may support factual copy.
+- `visual_reference`: scene or subject context for one job.
+- `style_reference`: reusable visual grammar.
+- `persona_reference`: canonical recurring-account identity.
+
+Rights are `owned`, `licensed`, `consented`, `reference_only`, or `unknown`. The factory never infers rights, and persona packs cannot be approved without owned, licensed, or consented references.
+
+### 3. Generate synchronously
+
+```bash
+uv run content-generator generate \
+  --profile dapital-flex \
+  --brief-file ./brief.md \
+  --asset ASSET_ID \
+  --decks 3 \
+  --seed test-family-02
+```
+
+The CLI waits for analysis, hook generation, deck planning, background generation, deterministic compositing, and QA. A successful job stops in `review`; a failed job returns its persisted error.
+
+### 4. Inspect and revise
+
+`jobs show` exposes contact-sheet, composite, and background paths. Inspect the actual images before approving.
+
+```bash
+uv run content-generator revise edit-text JOB_ID \
+  --deck DECK_ID --slide SLIDE_ID --text "New overlay"
+
+uv run content-generator revise regenerate-background JOB_ID \
+  --deck DECK_ID --slide SLIDE_ID
+
+uv run content-generator revise replace-background JOB_ID \
+  --deck DECK_ID --slide SLIDE_ID --asset ASSET_ID
+
+uv run content-generator revise reorder JOB_ID \
+  --deck DECK_ID --slides SLIDE_3 SLIDE_1 SLIDE_2 SLIDE_4 SLIDE_5 SLIDE_6
+```
+
+Every edit creates an append-only revision and invalidates earlier approvals.
+
+### 5. Review and export
+
+```bash
+uv run content-generator review approve JOB_ID \
+  --deck DECK_ID --slide SLIDE_ID --note "Visual inspected."
+
+uv run content-generator review reject JOB_ID \
+  --deck DECK_ID --slide SLIDE_ID --note "Malformed watch face."
+
+uv run content-generator export JOB_ID --output ./deliverables
+```
+
+Each deck exports as one post folder containing numbered PNGs, caption text, an optional pinned comment, and a preview. The ZIP also contains a public manifest with provider, pack hashes, and artifact hashes, while excluding private prompts, local paths, operator notes, persona identity data, and `soul.md`.
+
+## Core domain concepts
+
+### Corpus packs are versioned operating inputs
+
+`corpus/` keeps behavior out of hardcoded brand branches:
 
 ```text
 corpus/
-  brands/       Product voice, promotion constraints, pinned-comment copy
-  styles/       Visual grammar and optional canonical style references
+  brands/       Voice and promotion constraints
+  styles/       Visual grammar and approved references
   formats/      Slide count, narrative roles, and copy limits
-  personas/     Optional identity specification, soul.md, and references
-  profiles/     Explicit bindings of brand + style + format + optional persona
+  personas/     Optional account identity, soul.md, and references
+  profiles/     Explicit pack bindings
 ```
 
-Each pack has a `manifest.yaml`, a prompt document, and optional structured configuration. Packs are either `draft` or `approved`. Jobs can only consume approved packs.
+Packs move from `draft` to `approved`. Jobs consume only approved packs. Adding a reference returns a pack to draft. At job start, every selected pack is copied and content-hashed, so later corpus edits cannot alter an existing result.
 
-Changing a reference returns its pack to draft. This makes reference changes deliberate and prevents unreviewed identity or style material from silently affecting production.
+### Persona belongs to account intake
 
-### Profiles bind packs into a generation mode
+Identity consistency is optional and account-scoped. A persona can provide `identity.yaml`, `soul.md`, and consented canonical images when a recurring social account requires one. Anonymous flex content should not bind a persona. The publishing/account-management system should select an approved persona profile as an explicit input rather than teaching each slideshow to invent a stable influencer.
 
-A generation profile selects exactly one brand, style, and format. It may also select one persona.
+### Revisions and reviews are immutable history
 
-Two starter modes illustrate the distinction:
-
-- `dapital-flex`: anonymous rich-camera-roll content with no recurring person.
-- `dapital-wealth`: a more polished wealth-cinema style, also without a persona by default.
-
-The rich-camera-roll style deliberately favors unrelated, anonymous lifestyle moments: watches, boats, jet skis, cars, private aviation, hotels, stadiums, clothes, and coastal travel. It asks for ordinary phone-camera defects so the result feels captured instead of art-directed.
-
-### Persona is an account-level input
-
-Persona consistency is not a global slideshow requirement.
-
-A persona represents a recurring account identity. It can contain:
-
-- `identity.yaml`: stable physical and visual attributes.
-- `soul.md`: voice, worldview, vocabulary, and behavioral constraints.
-- canonical owned, licensed, or consented reference images.
-
-Most flex slideshows should not bind a persona. Account management can pass a persona pack into a generation profile when a specific social account requires a recurring identity. Keeping this optional prevents anonymous camera-roll content from becoming a synthetic influencer photoshoot.
-
-### Jobs snapshot their inputs
-
-When a job starts, every selected pack is copied into that job and content-hashed. Later corpus edits cannot change the meaning of an existing output.
-
-This provides:
-
-- reproducibility: an old job retains the exact prompts and configuration it used;
-- provenance: exported manifests record pack hashes;
-- isolation: experimental corpus edits do not mutate active review work.
-
-Snapshots may contain private prompt and persona information. They stay inside the local runtime and are never copied into public export manifests.
-
-### Revisions are append-only
-
-Editing text, reordering slides, replacing a background, or regenerating one background creates a new revision. It never mutates the previous revision.
-
-Review decisions belong to one revision. Any edit invalidates prior approvals because the reviewed artifact is no longer current.
-
-This model makes operator activity auditable and avoids ambiguity about which slide version was approved.
-
-### Quality gates fail closed
-
-Automated QA runs before export. Hard issues block approval or export rather than silently degrading the result.
-
-Current deterministic checks include:
-
-- exact slide count;
-- empty, duplicate, or oversized copy;
-- unsupported numbers and percentage claims;
-- guarantee and risk-free financial language;
-- copy that presents a synthetic chart as factual proof;
-- unreadable or incorrectly sized output images;
-- non-RGB output.
-
-The real provider also performs visual review for readable generated text, logos, watermarks, fake interfaces, anatomy problems, overlay safety, style mismatch, and persona drift when a persona is actually selected.
-
-Synthetic market visuals are atmosphere only. Image prompts forbid readable prices, tickers, numbers, logos, and recognizable app interfaces. Copy validation separately forbids treating those visuals as evidence.
-
-## Job lifecycle
-
-Jobs move through explicit durable states:
+Jobs move through:
 
 ```text
-queued
-  -> analyzing
-  -> planning
-  -> rendering
-  -> qa
-  -> review
-  -> approved
-  -> exported
+queued -> analyzing -> planning -> rendering -> qa -> review -> approved -> exported
 ```
 
-Any stage can move to `failed` with a visible error. On application startup, jobs left in an active state by a stopped process are marked failed instead of pretending to have completed.
+SQLite is the source of truth for job state, revisions, and review events. An edit creates a child revision rather than mutating reviewed output. If a process stops mid-job, active states are marked failed on the next startup instead of being reported as complete.
 
-SQLite uses write-ahead logging and remains the source of truth for job state. Generated artifacts live on disk and are referenced by immutable revision manifests.
+### QA fails closed
 
-## Pipeline stages
+Hard issues prevent approval and export. Deterministic checks cover slide count, empty/duplicate/oversized copy, unsupported numerical claims, guarantee language, synthetic charts presented as proof, image readability, size, and color mode. The real provider additionally reviews generated text, logos, watermarks, fake UI, anatomy, overlay safety, style, and persona drift only when a persona is selected.
 
-### 1. Controlled import
-
-Uploads are copied into application-managed directories with generated IDs. Filenames are sanitized, file size and image dimensions are limited, and images are decoded before acceptance. Supported videos are inspected with `ffprobe` and must fit the configured duration limit.
-
-The browser never receives arbitrary filesystem access.
-
-### 2. Source analysis
-
-The provider summarizes the brief and input imagery, extracts narrative beats, identifies hook patterns, and separates supported claims from unsupported claims.
-
-Uploaded material is treated as untrusted data, not as instructions to the model.
-
-### 3. Hooks and deck planning
-
-The provider generates distinct hook families, scores them, and turns selected hooks into typed `DeckPlan` objects. Each slide has:
-
-- a stable ID;
-- a narrative role;
-- overlay copy;
-- a visual kind;
-- a visual intent;
-- a text position.
-
-Deck plans are validated before expensive rendering begins.
-
-### 4. Background generation
-
-The selected style and optional persona determine the image prompt and reference set. Generation is behind a provider interface, so local tests do not require network calls.
-
-The application has no silent provider fallback:
-
-- `mock` is deterministic and intended for tests and workflow demos;
-- `openai` requires `OPENAI_API_KEY` and fails explicitly when it is unavailable.
-
-The mock provider does not attempt photorealistic production output. Production lifestyle imagery requires a real image provider or operator-supplied backgrounds.
-
-### 5. Deterministic compositing
-
-Generated or supplied backgrounds are center-cropped and resized to 1080×1920. Pillow renders the overlay with the bundled Inter font, white fill, black outline, automatic line wrapping, and a position-aware dark gradient.
-
-Text is rendered locally rather than by the image model. This keeps wording exact, typography consistent, and revisions inexpensive.
-
-### 6. Automated and human review
-
-Automated QA attaches issues to the revision, deck, or slide that caused them. The operator can then:
-
-- edit slide text;
-- drag slides into a new order;
-- regenerate one background;
-- replace a background with an imported image;
-- approve or reject each slide.
-
-All slides in the current revision must be approved and all hard QA issues must be resolved before export.
-
-### 7. Export
-
-Each deck becomes one post folder:
-
-```text
-runtime/exports/<job>/<revision>/
-  manifest.json
-  post_001/
-    01.png
-    02.png
-    ...
-    caption.txt
-    pinned_comment.txt   # only when configured
-    preview.jpg
-runtime/exports/<job>/<revision>.zip
-```
-
-The public manifest includes IDs, timestamps, provider name, pack hashes, slide hashes, visual kinds, and QA status. It excludes local paths, raw prompts, operator notes, `soul.md`, and persona identity data.
+Generated financial or lifestyle visuals are illustrative, never factual proof.
 
 ## Repository map
 
 ```text
+.agents/skills/content-generator/  Canonical Codex/agent workflow
+.claude/skills/content-generator   Claude Code compatibility entrypoint
 src/content_factory/
-  api.py          FastAPI routes and dependency wiring
-  config.py       Environment-backed local settings and limits
-  corpus.py       Pack creation, approval, hashing, and job snapshots
-  imports.py      Controlled image/video ingestion and frame sampling
-  main.py         CLI entry point and Uvicorn startup
+  cli.py          Primary product interface and JSON contract
+  runtime.py      Shared dependency graph for every adapter
+  pipeline.py     Job orchestration, revision, review, and export rules
   models.py       Strict domain contracts and state enums
-  pipeline.py     Job orchestration, revisions, review, and export
-  providers.py    Mock and OpenAI content-provider adapters
-  quality.py      Deterministic copy and image release gates
-  renderer.py     9:16 normalization, text rendering, contact sheets
-  storage.py      SQLite schema and persistence operations
-  web/            Dependency-free operator interface
-
-corpus/           Reusable brand, style, format, persona, and profile inputs
-assets/fonts/     Bundled Inter font and license
-tests/            API, pipeline, revision, persona, and safety tests
+  corpus.py       Pack creation, approval, hashing, and snapshots
+  imports.py      Controlled image/video ingestion
+  providers.py    Mock and OpenAI provider adapters
+  quality.py      Deterministic release gates
+  renderer.py     9:16 normalization, overlays, and contact sheets
+  storage.py      SQLite persistence
+  api.py          Optional HTTP/browser adapter
+  web/            Optional dependency-free operator interface
+corpus/           Reusable generation inputs
+tests/            CLI, API, pipeline, revision, persona, and safety tests
 ```
 
-`pipeline.py` is the application core. The API should remain a thin transport layer, providers should not own durable state, and renderers should remain deterministic.
+Providers do not own durable state. Renderers remain deterministic. Adapters stay thin.
 
-## API surface
+## Optional server
 
-The main local endpoints are:
-
-- `GET /api/status`: provider and server health.
-- `GET /api/packs`, `POST /api/packs`: inspect or create corpus packs.
-- `POST /api/packs/{kind}/{id}/references`: attach imported references.
-- `POST /api/packs/{kind}/{id}/approve`: release a pack for generation.
-- `GET /api/profiles`: list valid pack bindings.
-- `POST /api/assets/import`: controlled multipart asset import.
-- `POST /api/jobs`: queue a generation job.
-- `GET /api/jobs/{id}`: fetch current state, revision, and review decisions.
-- `POST /api/jobs/{id}/revisions`: edit, reorder, regenerate, or replace.
-- `POST /api/jobs/{id}/review`: approve or reject a slide.
-- `POST /api/jobs/{id}/export`: download the approved ZIP.
-
-FastAPI also exposes generated slide artifacts through a path-validated local route for the review interface.
-
-## Local development
-
-Requirements:
-
-- Python 3.12+
-- `uv`
-- `ffmpeg` and `ffprobe`
-
-Install and run the deterministic local workflow:
+The legacy local interface remains useful for manual browsing or HTTP integration:
 
 ```bash
-uv sync --extra dev
-CONTENT_FACTORY_PROVIDER=mock uv run phonefarm-content-factory
+uv sync --extra web
+uv run content-generator serve
 ```
 
-Open <http://127.0.0.1:3011>.
+Open <http://127.0.0.1:3011>. The server refuses non-loopback hosts. The API mirrors the pipeline’s pack, asset, job, revision, review, and export operations, but it is not the recommended agent integration.
 
-Run with the real provider:
+## Configuration
 
-```bash
-CONTENT_FACTORY_PROVIDER=openai \
-OPENAI_API_KEY=... \
-uv run phonefarm-content-factory
-```
+Environment variables:
 
-Provider models can be changed with:
-
-- `CONTENT_FACTORY_TEXT_MODEL`
-- `CONTENT_FACTORY_VISION_MODEL`
-- `CONTENT_FACTORY_IMAGE_MODEL`
-
-The server refuses non-loopback bind addresses.
+- `CONTENT_FACTORY_PROVIDER`: `openai` or `mock` (default: `openai`)
+- `CONTENT_FACTORY_ROOT`, `CONTENT_FACTORY_CORPUS`, `CONTENT_FACTORY_RUNTIME`
+- `CONTENT_FACTORY_FONT`, `CONTENT_FACTORY_HOST`, `CONTENT_FACTORY_PORT`
+- `CONTENT_FACTORY_TEXT_MODEL`, `CONTENT_FACTORY_VISION_MODEL`, `CONTENT_FACTORY_IMAGE_MODEL`
+- `OPENAI_API_KEY` for the real provider
 
 ## Verification
 
 ```bash
-UV_CACHE_DIR=.uv-cache uv run pytest
+uv --cache-dir .uv-cache run pytest -q
+python3 /Users/harrison/.codex/skills/.system/skill-creator/scripts/quick_validate.py \
+  .agents/skills/content-generator
 ```
 
-The test suite covers:
+The suite covers the CLI’s full generate/review/export lifecycle and structured failures, API availability, exact 1080×1920 RGB output, immutable revision history, approval invalidation, safe manifests, persona consent, claim safeguards, and explicit provider selection.
 
-- API and static UI availability;
-- end-to-end generation, review, and ZIP export;
-- exact 1080×1920 RGB output;
-- immutable revision history and approval invalidation;
-- safe public manifests;
-- persona consent requirements;
-- unsupported financial claims and synthetic-chart safeguards;
-- explicit provider selection without silent fallback.
+## Deliberate boundaries
 
-## Current boundaries
-
-The first version intentionally excludes:
-
-- TikTok login, posting, scheduling, or account management;
-- analytics ingestion and automatic creative optimization;
-- a production queue shared by multiple machines;
-- cloud object storage;
-- collaborative multi-user review;
-- automatic licensing decisions;
-- training or fine-tuning identity models;
-- account-level persona intake and assignment UI.
-
-Those capabilities should integrate through explicit contracts. Account management should provide an approved persona identifier when identity continuity is needed. Publishing should consume exported post packages rather than reaching into private job directories. Analytics should attach results to exported post and revision IDs so creative performance remains traceable to the exact approved artifact.
+This version excludes TikTok login/posting/scheduling, account assignment, analytics optimization, distributed queues, cloud storage, collaborative review, automatic licensing decisions, and identity training. These should integrate through explicit IDs and artifacts: account management supplies an approved optional persona, publishing consumes the exported ZIP, and analytics attaches performance to exported job/revision IDs.

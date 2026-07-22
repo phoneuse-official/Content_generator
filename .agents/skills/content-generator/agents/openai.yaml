@@ -1,0 +1,4 @@
+interface:
+  display_name: "Content Generator"
+  short_description: "Generate and review vertical slideshow content"
+  default_prompt: "Use $content-generator to generate, review, revise, and export a slideshow from this repository."

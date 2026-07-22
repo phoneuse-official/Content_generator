@@ -1,23 +1,32 @@
 [project]
 name = "phonefarm-content-factory"
-version = "0.1.0"
-description = "Local, corpus-driven TikTok slideshow generation and operator handoff."
+version = "0.2.0"
+description = "CLI-first, skill-operated vertical slideshow generation and review."
 requires-python = ">=3.12,<3.13"
 dependencies = [
-  "fastapi>=0.115,<1",
   "openai>=1.65,<3",
   "pillow>=11,<13",
   "pydantic>=2.10,<3",
-  "python-multipart>=0.0.20,<1",
   "pyyaml>=6.0,<7",
-  "uvicorn[standard]>=0.34,<1",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.3,<9", "httpx>=0.28,<1"]
+web = [
+  "fastapi>=0.115,<1",
+  "python-multipart>=0.0.20,<1",
+  "uvicorn[standard]>=0.34,<1",
+]
+dev = [
+  "fastapi>=0.115,<1",
+  "httpx>=0.28,<1",
+  "pytest>=8.3,<9",
+  "python-multipart>=0.0.20,<1",
+  "uvicorn[standard]>=0.34,<1",
+]
 
 [project.scripts]
-phonefarm-content-factory = "content_factory.main:run"
+content-generator = "content_factory.cli:run"
+phonefarm-content-factory = "content_factory.cli:run"
 
 [build-system]
 requires = ["hatchling"]

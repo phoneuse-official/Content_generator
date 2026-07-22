@@ -9,8 +9,6 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .config import Settings, load_settings
-from .corpus import CorpusStore
-from .imports import AssetImporter
 from .models import (
     AssetRole,
     GenerationRequest,
@@ -20,9 +18,8 @@ from .models import (
     RevisionAction,
     RightsStatus,
 )
-from .pipeline import Pipeline
-from .providers import ContentProvider, build_provider
-from .storage import Store
+from .providers import ContentProvider
+from .runtime import build_runtime
 
 
 class ReferenceRequest(BaseModel):
@@ -36,13 +33,13 @@ class GeneratedReferenceRequest(BaseModel):
 
 def create_app(settings: Settings | None = None, provider: ContentProvider | None = None) -> FastAPI:
     settings = settings or load_settings()
-    settings.ensure_directories()
-    store = Store(settings.database_path)
-    corpus = CorpusStore(settings.corpus_root)
-    importer = AssetImporter(settings, store)
-    provider = provider or build_provider(settings.provider)
-    pipeline = Pipeline(settings, store, corpus, importer, provider)
-    app = FastAPI(title="PhoneFarm Content Factory", version="0.1.0")
+    runtime = build_runtime(settings, provider)
+    store = runtime.store
+    corpus = runtime.corpus
+    importer = runtime.importer
+    provider = runtime.provider
+    pipeline = runtime.pipeline
+    app = FastAPI(title="Viral Product Lab Content Generator", version="0.2.0")
     app.state.settings = settings
     app.state.store = store
     app.state.corpus = corpus
