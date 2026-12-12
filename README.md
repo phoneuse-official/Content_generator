@@ -18,23 +18,23 @@ cp .env.example .env
 export UV_ENV_FILE=.env
 
 uv run content-generator --help
-uv run content-generator doctor
-uv run content-generator profiles list
-uv run content-generator generate \
+CONTENT_FACTORY_PROVIDER=mock uv run content-generator doctor
+CONTENT_FACTORY_PROVIDER=mock uv run content-generator profiles list
+CONTENT_FACTORY_PROVIDER=mock uv run content-generator generate \
   --profile dapital-flex \
   --brief "A first-person weekend on the coast" \
   --seed coastal-weekend-01
 ```
 
-The example configuration uses the mock provider, so the walkthrough needs no account or API key. Mock images are for testing the workflow, not for publication. See [Configuration](#configuration) to use OpenAI instead.
+The walkthrough explicitly selects the mock provider because exported variables override `.env`. You don't need an account or API key. Mock images are for testing the workflow, not for publication. See [Configuration](#configuration) to use OpenAI instead.
 
 Generation returns one JSON object containing the job, current revision, artifact paths, QA issues, and review state. Use the returned ID for every later operation:
 
 ```bash
-uv run content-generator jobs show JOB_ID
-uv run content-generator review approve-all JOB_ID \
+CONTENT_FACTORY_PROVIDER=mock uv run content-generator jobs show JOB_ID
+CONTENT_FACTORY_PROVIDER=mock uv run content-generator review approve-all JOB_ID \
   --note "Inspected every current composite and contact sheet."
-uv run content-generator export JOB_ID --output ./deliverables
+CONTENT_FACTORY_PROVIDER=mock uv run content-generator export JOB_ID --output ./deliverables
 ```
 
 `approve-all` is a convenience, not automatic judgment: the agent or human must inspect every slide first. Hard QA issues block approval and export.
