@@ -1,6 +1,6 @@
-# Viral Product Lab Content Generator
+# Content Generator
 
-A CLI-first, skill-operated content factory for producing reviewed, export-ready 1080×1920 photo slideshows.
+A command-line tool for generating, reviewing, and exporting 1080×1920 photo slideshows. Generate slides from a written brief and optional reference media, revise them without losing earlier versions, and export approved decks as ZIP files.
 
 Codex, Claude Code, and humans all operate the same `content-generator` command. The repository skill teaches agents the workflow; the CLI is the stable automation contract; the Python pipeline owns the business rules. A loopback FastAPI server and browser interface remain available as optional adapters, but no generation task requires them.
 
@@ -8,43 +8,36 @@ This repository creates content artifacts. It does not manage social accounts, p
 
 ## Quick start
 
-Requirements: Python 3.12, `uv`, and `ffmpeg`/`ffprobe` for video imports.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and clone the repository. The project uses Python 3.12; uv can install it if needed. Install `ffmpeg` and `ffprobe` only if you plan to import videos.
 
 ```bash
-uv sync --extra dev
+git clone https://github.com/phoneuse-official/Content_generator.git
+cd Content_generator
+uv sync
+cp .env.example .env
+export UV_ENV_FILE=.env
 
-# Confirm the corpus, font, tools, and provider are ready.
-uv run content-generator doctor
-
-# Discover the available generation modes.
-uv run content-generator profiles list
-
-# Generate one rich-lifestyle camera-roll deck with the real provider.
-OPENAI_API_KEY=... uv run content-generator generate \
+uv run content-generator --help
+CONTENT_FACTORY_PROVIDER=mock uv run content-generator doctor
+CONTENT_FACTORY_PROVIDER=mock uv run content-generator profiles list
+CONTENT_FACTORY_PROVIDER=mock uv run content-generator generate \
   --profile dapital-flex \
-  --brief "A first-person Amalfi weekend: Patek wrist, jet ski, linen, dinner." \
-  --seed amalfi-flex-01
+  --brief "A first-person weekend on the coast" \
+  --seed coastal-weekend-01
 ```
+
+The walkthrough explicitly selects the mock provider because exported variables override `.env`. You don't need an account or API key. Mock images are for testing the workflow, not for publication. See [Configuration](#configuration) to use OpenAI instead.
 
 Generation returns one JSON object containing the job, current revision, artifact paths, QA issues, and review state. Use the returned ID for every later operation:
 
 ```bash
-uv run content-generator jobs show JOB_ID
-uv run content-generator review approve-all JOB_ID \
+CONTENT_FACTORY_PROVIDER=mock uv run content-generator jobs show JOB_ID
+CONTENT_FACTORY_PROVIDER=mock uv run content-generator review approve-all JOB_ID \
   --note "Inspected every current composite and contact sheet."
-uv run content-generator export JOB_ID --output ./deliverables
+CONTENT_FACTORY_PROVIDER=mock uv run content-generator export JOB_ID --output ./deliverables
 ```
 
 `approve-all` is a convenience, not automatic judgment: the agent or human must inspect every slide first. Hard QA issues block approval and export.
-
-For a deterministic pipeline demo that does not call an image model:
-
-```bash
-uv run content-generator --provider mock generate \
-  --profile dapital-flex --brief "Pipeline smoke test"
-```
-
-Mock output is intentionally not publishable creative.
 
 ## Agent skills
 
@@ -53,8 +46,8 @@ The canonical project skill is [.agents/skills/content-generator/SKILL.md](.agen
 Invoke it explicitly when useful:
 
 ```text
-Codex:      Use $content-generator to make two Dapital flex decks from this brief.
-Claude:     /content-generator make two Dapital flex decks from this brief.
+Codex:      Use $content-generator to make two slideshow decks from this brief.
+Claude:     /content-generator make two slideshow decks from this brief.
 ```
 
 The skill tells an agent to diagnose the environment, select a profile, import references with explicit rights, generate, visually inspect artifacts, revise, approve, and export. The exact command catalog lives in the skill’s `references/cli.md`.
@@ -88,7 +81,7 @@ The CLI is the control plane: arguments, JSON results, durable IDs, review decis
 Every successful non-server command writes one JSON value to stdout. Expected operational failures write a JSON error to stderr and exit nonzero. Global flags go before the command:
 
 ```bash
-uv run content-generator --provider mock --runtime /tmp/content-run --pretty doctor
+uv run content-generator --provider mock --runtime runtime/example --pretty doctor
 ```
 
 There is no silent provider fallback. `openai` requires `OPENAI_API_KEY`; `mock` must be selected deliberately.
@@ -245,7 +238,11 @@ Open <http://127.0.0.1:3011>. The server refuses non-loopback hosts. The API mir
 
 ## Configuration
 
-Environment variables:
+Copy [`.env.example`](.env.example) to `.env` to configure a local checkout. The CLI reads the process environment, not the file itself: set `UV_ENV_FILE=.env` as shown in the quick start or use `uv run --env-file .env content-generator ...` on individual commands. Do not commit credentials or generated media.
+
+To use OpenAI, change `CONTENT_FACTORY_PROVIDER` to `openai` in `.env` and add your own `OPENAI_API_KEY`. This sends generation prompts and applicable reference images to OpenAI and may incur charges.
+
+Supported environment variables:
 
 - `CONTENT_FACTORY_PROVIDER`: `openai` or `mock` (default: `openai`)
 - `CONTENT_FACTORY_ROOT`, `CONTENT_FACTORY_CORPUS`, `CONTENT_FACTORY_RUNTIME`
@@ -253,12 +250,14 @@ Environment variables:
 - `CONTENT_FACTORY_TEXT_MODEL`, `CONTENT_FACTORY_VISION_MODEL`, `CONTENT_FACTORY_IMAGE_MODEL`
 - `OPENAI_API_KEY` for the real provider
 
-## Verification
+## Contributing
+
+Open an issue to discuss a bug or feature, or submit a pull request describing the change and how you verified it. Add or update tests for behavior changes and use the mock provider for tests. Keep private reference media, credentials, and generated output out of contributions.
 
 ```bash
-uv --cache-dir .uv-cache run pytest -q
-python3 /Users/harrison/.codex/skills/.system/skill-creator/scripts/quick_validate.py \
-  .agents/skills/content-generator
+uv sync --extra dev
+uv run pytest -q
+uv run content-generator --help
 ```
 
 The suite covers the CLI’s full generate/review/export lifecycle and structured failures, API availability, exact 1080×1920 RGB output, immutable revision history, approval invalidation, safe manifests, persona consent, claim safeguards, and explicit provider selection.
@@ -266,3 +265,7 @@ The suite covers the CLI’s full generate/review/export lifecycle and structure
 ## Deliberate boundaries
 
 This version excludes TikTok login/posting/scheduling, account assignment, analytics optimization, distributed queues, cloud storage, collaborative review, automatic licensing decisions, and identity training. These should integrate through explicit IDs and artifacts: account management supplies an approved optional persona, publishing consumes the exported ZIP, and analytics attaches performance to exported job/revision IDs.
+
+## License
+
+The project code is licensed under the [MIT License](LICENSE). The bundled Inter font is licensed separately under the [SIL Open Font License 1.1](assets/fonts/OFL.txt).
